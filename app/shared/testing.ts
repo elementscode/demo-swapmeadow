@@ -1,4 +1,4 @@
-import { sql, session } from "@elements/app";
+import { session, db } from "@elements/app";
 import { Listing } from "#app/shared/services/listings";
 
 /** Test fixtures. The test database has the neighborhoods but none of the seeded neighbors. */
@@ -11,7 +11,7 @@ export interface TestUser {
 }
 
 export function neighborhood(name: string): { id: string; name: string } {
-  return sql<{ id: string; name: string }>(`select id, name from neighborhoods where name = ${name}`).firstOrThrow("no such neighborhood");
+  return db.query<{ id: string; name: string }>`select id, name from neighborhoods where name = ${name}`.firstOrThrow("no such neighborhood");
 }
 
 export function makeUser(name: string, hood = "Maple Hill"): TestUser {
@@ -20,11 +20,11 @@ export function makeUser(name: string, hood = "Maple Hill"): TestUser {
   // transactions block on the same unique key.
   let email = `${name.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}@test.example`;
 
-  let user = sql<{ id: string }>(`
+  let user = db.query<{ id: string }>`
     insert into users (email, passwordHash, name, neighborhoodId)
          values (${email}, crypt('password1', genSalt('bf', 4)), ${name}, ${n.id})
       returning id
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   return { id: user.id, name, email, neighborhoodId: n.id, neighborhoodName: n.name };
 }
@@ -39,7 +39,7 @@ export function loginAs(user: TestUser) {
 }
 
 export function makeListing(seller: TestUser, fields: Partial<Listing> = {}): Listing {
-  return sql<Listing>(`
+  return db.query<Listing>`
     insert into listings (sellerId, sellerName, neighborhoodId, title, price, category, condition, description, status)
          values (${seller.id},
                  ${seller.name},
@@ -51,7 +51,7 @@ export function makeListing(seller: TestUser, fields: Partial<Listing> = {}): Li
                  ${fields.description ?? "Solid oak, five shelves."},
                  ${fields.status ?? "available"})
       returning *
-  `).firstOrThrow();
+  `.firstOrThrow();
 }
 
 export function photoFile(name = "photo.jpg") {

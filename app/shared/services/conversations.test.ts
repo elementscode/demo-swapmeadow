@@ -1,9 +1,9 @@
-import { test, assert, equal, errorf, sql, session, ForbiddenError, ValidationError } from "@elements/app";
+import { test, assert, equal, errorf, session, ForbiddenError, ValidationError, db } from "@elements/app";
 import { makeUser, loginAs, makeListing } from "#app/shared/testing";
 import { messages, contactSeller, markRead, openInbox, unreadCount, isUnread, Conversation } from "./conversations";
 
 function conversation(id: string): Conversation {
-  return sql<Conversation>(`select * from conversations where id = ${id}`).firstOrThrow();
+  return db.query<Conversation>`select * from conversations where id = ${id}`.firstOrThrow();
 }
 
 test("conversations", () => {
@@ -23,7 +23,7 @@ test("conversations", () => {
     equal(c.sellerId, seller.id);
     equal(c.lastMessageBody, "Also, how tall is it?");
     equal(c.lastSenderId, buyer.id);
-    equal(sql<{ n: number }>(`select count(*)::int as n from messages where conversationId = ${first}`).firstOrThrow().n, 2);
+    equal(db.query<{ n: number }>`select count(*)::int as n from messages where conversationId = ${first}`.firstOrThrow().n, 2);
   });
 
   test("a seller cannot message their own listing", () => {
@@ -52,7 +52,7 @@ test("conversations", () => {
 
       // A test is one transaction, so now() never moves. Put the first
       // message a minute in the past so the reply comes after it.
-      sql(`update conversations set lastMessageAt = lastMessageAt - interval '1 minute', buyerReadAt = buyerReadAt - interval '1 minute' where id = ${id}`);
+      db.query`update conversations set lastMessageAt = lastMessageAt - interval '1 minute', buyerReadAt = buyerReadAt - interval '1 minute' where id = ${id}`;
 
       loginAs(seller);
       equal(unreadCount(openInbox(), seller.id), 1);
@@ -93,7 +93,7 @@ test("conversations", () => {
 
       messages.view({ conversationId: id }).insert({ senderId: seller.id, senderName: "Sella", body: "spoofed" });
 
-      let row = sql<{ senderId: string }>(`select senderId from messages where conversationId = ${id} and body = 'spoofed'`).firstOrThrow();
+      let row = db.query<{ senderId: string }>`select senderId from messages where conversationId = ${id} and body = 'spoofed'`.firstOrThrow();
       equal(row.senderId, session.getOrThrow("userId"));
     });
   });

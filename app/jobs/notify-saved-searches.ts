@@ -1,4 +1,4 @@
-import { Job, sql, email } from "@elements/app";
+import { Job, email, db } from "@elements/app";
 import { Listing, SearchFilter, matchesFilter, describeFilter } from "#app/shared/services/listings";
 import SavedSearchMatchEmail from "#app/emails/saved-search-match";
 
@@ -21,24 +21,24 @@ export class NotifySavedSearchesJob extends Job<NotifySavedSearchesJobFields> {
   static maxAttempts = 5;
 
   run() {
-    let listing = sql<Listing & { neighborhoodName: string }>(`
+    let listing = db.query<Listing & { neighborhoodName: string }>`
       select l.*, n.name as neighborhoodName
         from listings l
         join neighborhoods n on n.id = l.neighborhoodId
        where l.id = ${this.fields.listingId}
-    `).first();
+    `.first();
 
     if (!listing || listing.status !== "available") {
       return;
     }
 
-    let candidates = sql<Candidate>(`
+    let candidates = db.query<Candidate>`
       select s.id, s.userId, s.query, s.category, s.maxPrice, s.freeOnly, u.email, u.name
         from savedSearches s
         join users u on u.id = s.userId
        where s.neighborhoodId = ${listing.neighborhoodId}
          and s.userId <> ${listing.sellerId}
-    `).all();
+    `.all();
 
     let byUser = new Map<string, Candidate[]>();
 
@@ -60,7 +60,7 @@ export class NotifySavedSearchesJob extends Job<NotifySavedSearchesJobFields> {
         }),
       });
 
-      sql(`update savedSearches set lastNotifiedAt = now() where id = any(${matches.map((m) => m.id)}::uuid[])`);
+      db.query`update savedSearches set lastNotifiedAt = now() where id = any(${matches.map((m) => m.id)}::uuid[])`;
     }
   }
 }

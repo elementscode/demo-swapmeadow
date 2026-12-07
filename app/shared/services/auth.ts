@@ -1,4 +1,4 @@
-import { sql, session, AuthError, ValidationError } from "@elements/app";
+import { session, AuthError, ValidationError, db } from "@elements/app";
 
 export const MIN_PASSWORD = 8;
 
@@ -40,7 +40,7 @@ function login(account: Account) {
 }
 
 export function listNeighborhoods(): Neighborhood[] {
-  return sql<Neighborhood>(`select id, name, area from neighborhoods order by name`).all();
+  return db.query<Neighborhood>`select id, name, area from neighborhoods order by name`.all();
 }
 
 /** @rpc */
@@ -51,13 +51,13 @@ export function signin(email: string, password: string) {
     throw new AuthError("Enter your email and password.");
   }
 
-  let account = sql<Account>(`
+  let account = db.query<Account>`
     select u.id, u.name, u.neighborhoodId, n.name as neighborhoodName
       from users u
       join neighborhoods n on n.id = u.neighborhoodId
      where u.email = ${address}
        and u.passwordHash = crypt(${password}, u.passwordHash)
-  `).first();
+  `.first();
 
   if (!account) {
     throw new AuthError("That email and password don't match.");
@@ -84,9 +84,7 @@ export function signup(form: SignupForm) {
     errors.password = [`Use at least ${MIN_PASSWORD} characters.`];
   }
 
-  let neighborhood = sql<Neighborhood>(
-    `select id, name, area from neighborhoods where id::text = ${form.neighborhoodId}`,
-  ).first();
+  let neighborhood = db.query<Neighborhood>`select id, name, area from neighborhoods where id::text = ${form.neighborhoodId}`.first();
 
   if (!neighborhood) {
     errors.neighborhoodId = ["Pick your neighborhood."];
@@ -96,15 +94,15 @@ export function signup(form: SignupForm) {
     throw new ValidationError(errors);
   }
 
-  if (!sql(`select 1 from users where email = ${address}`).empty()) {
+  if (!db.query`select 1 from users where email = ${address}`.empty()) {
     throw new ValidationError({ email: ["That email already has an account."] });
   }
 
-  let user = sql<{ id: string }>(`
+  let user = db.query<{ id: string }>`
     insert into users (email, passwordHash, name, neighborhoodId)
          values (${address}, crypt(${form.password}, genSalt('bf', 12)), ${name}, ${neighborhood!.id})
       returning id
-  `).firstOrThrow("insert returned no row");
+  `.firstOrThrow("insert returned no row");
 
   login({
     id: user.id,

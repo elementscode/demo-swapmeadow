@@ -1,4 +1,4 @@
-import { LiveTable, LiveView, sql, session, ForbiddenError, NotFoundError, ValidationError } from "@elements/app";
+import { LiveTable, LiveView, session, ForbiddenError, NotFoundError, ValidationError, db } from "@elements/app";
 
 export interface Conversation {
   id: string;
@@ -68,11 +68,11 @@ export let messages: LiveTable<Message> = new LiveTable<Message>({
       throw new ForbiddenError();
     }
 
-    return sql<Message>(`
+    return db.query<Message>`
       insert into messages (id, conversationId, senderId, senderName, body)
            values (${item.id}, ${item.conversationId}, ${me}, ${session.getOrThrow("userName")}, ${body})
         returning *
-    `).firstOrThrow("insert returned no row");
+    `.firstOrThrow("insert returned no row");
   },
   update: () => {
     throw new ForbiddenError();
@@ -83,11 +83,11 @@ export let messages: LiveTable<Message> = new LiveTable<Message>({
 });
 
 function isParticipant(conversationId: string, userId: string): boolean {
-  return !sql(`
+  return !db.query`
     select 1 from conversations
      where id = ${conversationId}
        and (buyerId = ${userId} or sellerId = ${userId})
-  `).empty();
+  `.empty();
 }
 
 /** The signed-in user's inbox, for the header badge and the messages page. */
@@ -122,7 +122,7 @@ export function openConversation(id: string): Conversation {
   session.isLoggedInOrThrow();
 
   let me = session.getOrThrow("userId");
-  let c = sql<Conversation>(`select * from conversations where id = ${id}`).first();
+  let c = db.query<Conversation>`select * from conversations where id = ${id}`.first();
 
   if (!c || (c.buyerId !== me && c.sellerId !== me)) {
     throw new NotFoundError("conversation not found");
@@ -151,9 +151,9 @@ export function contactSeller(listingId: string, body: string): string {
     throw new ValidationError(`Keep messages under ${MAX_MESSAGE} characters.`);
   }
 
-  let listing = sql<{ id: string; title: string; coverPhoto: string | null; sellerId: string; sellerName: string }>(`
+  let listing = db.query<{ id: string; title: string; coverPhoto: string | null; sellerId: string; sellerName: string }>`
     select id, title, coverPhoto, sellerId, sellerName from listings where id = ${listingId}
-  `).first();
+  `.first();
 
   if (!listing) {
     throw new NotFoundError("That listing is gone.");
@@ -163,18 +163,18 @@ export function contactSeller(listingId: string, body: string): string {
     throw new ValidationError("This is your own listing.");
   }
 
-  let conversation = sql<{ id: string }>(`
+  let conversation = db.query<{ id: string }>`
     insert into conversations (listingId, listingTitle, listingCover, buyerId, buyerName, sellerId, sellerName)
          values (${listing.id}, ${listing.title}, ${listing.coverPhoto}, ${me},
                  ${session.getOrThrow("userName")}, ${listing.sellerId}, ${listing.sellerName})
     on conflict (listingId, buyerId) do update set updatedAt = now()
       returning id
-  `).firstOrThrow("upsert returned no row");
+  `.firstOrThrow("upsert returned no row");
 
-  sql(`
+  db.query`
     insert into messages (conversationId, senderId, senderName, body)
          values (${conversation.id}, ${me}, ${session.getOrThrow("userName")}, ${text})
-  `);
+  `;
 
   return conversation.id;
 }
@@ -185,18 +185,16 @@ export function markRead(conversationId: string) {
 
   let me = session.getOrThrow("userId");
 
-  sql(`
+  db.query`
     update conversations
        set buyerReadAt = case when buyerId = ${me} then now() else buyerReadAt end,
            sellerReadAt = case when sellerId = ${me} then now() else sellerReadAt end
      where id = ${conversationId}
        and (buyerId = ${me} or sellerId = ${me})
-  `);
+  `;
 }
 
 /** The buyer's existing conversation about a listing, if they have one. */
 export function findConversation(listingId: string, buyerId: string): string | null {
-  return sql<{ id: string }>(
-    `select id from conversations where listingId = ${listingId} and buyerId = ${buyerId}`,
-  ).first()?.id ?? null;
+  return db.query<{ id: string }>`select id from conversations where listingId = ${listingId} and buyerId = ${buyerId}`.first()?.id ?? null;
 }

@@ -1,17 +1,17 @@
-import { test, assert, sql } from "@elements/app";
+import { test, assert, db } from "@elements/app";
 import { makeUser, makeListing } from "#app/shared/testing";
 import { NotifySavedSearchesJob } from "./notify-saved-searches";
 
 function saveSearch(userId: string, neighborhoodId: string, query: string, maxPrice: number | null = null): string {
-  return sql<{ id: string }>(`
+  return db.query<{ id: string }>`
     insert into savedSearches (userId, neighborhoodId, query, maxPrice)
          values (${userId}, ${neighborhoodId}, ${query}, ${maxPrice})
       returning id
-  `).firstOrThrow().id;
+  `.firstOrThrow().id;
 }
 
 function notified(id: string): boolean {
-  return sql<{ lastNotifiedAt: Date | null }>(`select lastNotifiedAt from savedSearches where id = ${id}`).firstOrThrow().lastNotifiedAt !== null;
+  return db.query<{ lastNotifiedAt: Date | null }>`select lastNotifiedAt from savedSearches where id = ${id}`.firstOrThrow().lastNotifiedAt !== null;
 }
 
 test("notify saved searches", () => {

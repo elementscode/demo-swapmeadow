@@ -1,4 +1,4 @@
-import { LiveTable, LiveView, sql, session, ForbiddenError, ValidationError } from "@elements/app";
+import { LiveTable, LiveView, session, ForbiddenError, ValidationError, db } from "@elements/app";
 import { Category } from "#app/shared/services/listings";
 
 export interface SavedListing {
@@ -32,11 +32,11 @@ export let savedListings: LiveTable<SavedListing> = new LiveTable<SavedListing>(
   insert: (item) => {
     requireOwner(item.userId);
 
-    let visible = !sql(`
+    let visible = !db.query`
       select 1 from listings
        where id = ${item.listingId}
          and neighborhoodId = ${session.getOrThrow("neighborhoodId")}
-    `).empty();
+    `.empty();
 
     if (!visible) {
       throw new ForbiddenError("You can save listings in your own neighborhood.");
@@ -44,12 +44,12 @@ export let savedListings: LiveTable<SavedListing> = new LiveTable<SavedListing>(
 
     // A second save of the same listing (two tabs, a double click) takes the
     // new id, so the row the browser minted is the row that comes back.
-    return sql<SavedListing>(`
+    return db.query<SavedListing>`
       insert into savedListings (id, userId, listingId)
            values (${item.id}, ${item.userId}, ${item.listingId})
       on conflict (userId, listingId) do update set id = excluded.id
         returning *
-    `).firstOrThrow("insert returned no row");
+    `.firstOrThrow("insert returned no row");
   },
   update: () => {
     throw new ForbiddenError();

@@ -1,4 +1,4 @@
-import { Request, Response, sql } from "@elements/app";
+import { Request, Response, db } from "@elements/app";
 
 interface PhotoBytes {
   hash: string;
@@ -13,9 +13,7 @@ const INLINE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const YEAR = 31536000;
 
 export default function servePhoto(req: Request, res: Response) {
-  let photo = sql<PhotoBytes>(
-    `select hash, contentType, data from listingPhotos where id::text = ${req.params.id}`,
-  ).firstOrThrow("photo not found");
+  let photo = db.query<PhotoBytes>`select hash, contentType, data from listingPhotos where id::text = ${req.params.id}`.firstOrThrow("photo not found");
 
   // The hash names the bytes. A stale one is a request for bytes that no
   // longer exist, so a cache must not store today's bytes under it.

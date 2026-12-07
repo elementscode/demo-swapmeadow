@@ -1,4 +1,4 @@
-import { LiveTable, LiveView, sql, tx, session, File, ForbiddenError, ValidationError } from "@elements/app";
+import { LiveTable, LiveView, session, File, ForbiddenError, ValidationError, db } from "@elements/app";
 import { NotifySavedSearchesJob } from "#app/jobs/notify-saved-searches";
 
 export type Category = "furniture" | "electronics" | "home" | "kids" | "sports" | "books" | "tools" | "clothing";
@@ -81,13 +81,13 @@ export let listings: LiveTable<Listing> = new LiveTable<Listing>({
       throw new ValidationError("Unknown status.");
     }
 
-    let row = sql<Listing>(`
+    let row = db.query<Listing>`
       update listings
          set status = ${item.status}
        where id = ${item.id}
          and sellerId = ${session.getOrThrow("userId")}
    returning *
-    `).first();
+    `.first();
 
     if (!row) {
       throw new ForbiddenError("Only the seller can change this listing.");
@@ -192,9 +192,7 @@ export function describeFilter(filter: SearchFilter): string {
 }
 
 export function listingPhotos(listingId: string): ListingPhoto[] {
-  return sql<ListingPhoto>(
-    `select id, hash, credit from listingPhotos where listingId = ${listingId} order by position`,
-  ).all();
+  return db.query<ListingPhoto>`select id, hash, credit from listingPhotos where listingId = ${listingId} order by position`.all();
 }
 
 /** @rpc */
@@ -238,8 +236,8 @@ export function createListing(form: ListingForm): string {
     throw new ValidationError(errors);
   }
 
-  return tx(() => {
-    let listing = sql<{ id: string }>(`
+  return db.tx(() => {
+    let listing = db.query<{ id: string }>`
       insert into listings (sellerId, sellerName, neighborhoodId, title, price, category, condition, description)
            values (${session.getOrThrow("userId")},
                    ${session.getOrThrow("userName")},
@@ -250,24 +248,24 @@ export function createListing(form: ListingForm): string {
                    ${form.condition},
                    ${description})
         returning id
-    `).firstOrThrow("insert returned no row");
+    `.firstOrThrow("insert returned no row");
 
     let cover = "";
 
     for (let position = 0; position < form.photos.length; position++) {
       let f = form.photos[position];
-      let photo = sql<Photo>(`
+      let photo = db.query<Photo>`
         insert into listingPhotos (listingId, position, contentType, data)
              values (${listing.id}, ${position}, ${f.contentType}, ${f.data})
           returning id, hash
-      `).firstOrThrow("insert returned no row");
+      `.firstOrThrow("insert returned no row");
 
       if (position === 0) {
         cover = photoUrl(photo);
       }
     }
 
-    sql(`update listings set coverPhoto = ${cover} where id = ${listing.id}`);
+    db.query`update listings set coverPhoto = ${cover} where id = ${listing.id}`;
 
     new NotifySavedSearchesJob({ listingId: listing.id }).schedule();
 

@@ -1,4 +1,4 @@
-import { test, assert, equal, errorf, sql, ForbiddenError, ValidationError } from "@elements/app";
+import { test, assert, equal, errorf, ForbiddenError, ValidationError, db } from "@elements/app";
 import { makeUser, loginAs, makeListing } from "#app/shared/testing";
 import { savedListings, savedSearches, toggleSaved, isSaved, SavedListing } from "./saved";
 
@@ -12,7 +12,7 @@ test("saved", () => {
     toggleSaved(saved, listing.id, me.id);
     let second = saved.insert({ userId: me.id, listingId: listing.id });
 
-    let rows = sql<SavedListing>(`select * from savedListings where userId = ${me.id}`).all();
+    let rows = db.query<SavedListing>`select * from savedListings where userId = ${me.id}`.all();
     equal(rows.length, 1);
     equal(rows[0].id, second.id, "the latest save's id wins");
   });
@@ -29,7 +29,7 @@ test("saved", () => {
     assert(isSaved(fresh, listing.id), "a new view reads the saved row");
 
     toggleSaved(fresh, listing.id, me.id);
-    equal(sql<{ n: number }>(`select count(*)::int as n from savedListings where userId = ${me.id}`).firstOrThrow().n, 0);
+    equal(db.query<{ n: number }>`select count(*)::int as n from savedListings where userId = ${me.id}`.firstOrThrow().n, 0);
   });
 
   test("a listing in another neighborhood cannot be saved", () => {
@@ -59,7 +59,7 @@ test("saved", () => {
     }
 
     searches.insert({ userId: me.id, neighborhoodId: me.neighborhoodId, query: " bike ", category: null, maxPrice: null, freeOnly: false });
-    equal(sql<{ query: string }>(`select query from savedSearches where userId = ${me.id}`).firstOrThrow().query, "bike");
+    equal(db.query<{ query: string }>`select query from savedSearches where userId = ${me.id}`.firstOrThrow().query, "bike");
   });
 
   test("nobody saves a search for someone else", () => {

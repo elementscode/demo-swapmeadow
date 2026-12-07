@@ -1,4 +1,4 @@
-import { test, assert, equal, errorf, sql, File, ForbiddenError, ValidationError } from "@elements/app";
+import { test, assert, equal, errorf, File, ForbiddenError, ValidationError, db } from "@elements/app";
 import { makeUser, loginAs, makeListing, photoFile } from "#app/shared/testing";
 import { listings, matchesFilter, describeFilter, formatPrice, createListing, SearchFilter, ListingForm } from "./listings";
 
@@ -49,19 +49,17 @@ test("listings", () => {
       loginAs(seller);
 
       let id = createListing(form({ photos: [new File(photoFile("a.jpg")), new File(photoFile("b.jpg"))] }));
-      let row = sql<{ title: string; price: number; coverPhoto: string; neighborhoodId: string }>(
-        `select title, price, coverPhoto, neighborhoodId from listings where id = ${id}`,
-      ).firstOrThrow();
+      let row = db.query<{ title: string; price: number; coverPhoto: string; neighborhoodId: string }>`select title, price, coverPhoto, neighborhoodId from listings where id = ${id}`.firstOrThrow();
 
       equal(row.title, "Blue bike");
       equal(row.price, 80);
       equal(row.neighborhoodId, seller.neighborhoodId);
       assert(row.coverPhoto.startsWith("/photos/"), `cover is ${row.coverPhoto}`);
-      equal(sql<{ n: number }>(`select count(*)::int as n from listingPhotos where listingId = ${id}`).firstOrThrow().n, 2);
+      equal(db.query<{ n: number }>`select count(*)::int as n from listingPhotos where listingId = ${id}`.firstOrThrow().n, 2);
 
-      let jobs = sql<{ n: number }>(`
+      let jobs = db.query<{ n: number }>`
         select count(*)::int as n from elements.jobs where fields->>'listingId' = ${id}
-      `).firstOrThrow();
+      `.firstOrThrow();
       equal(jobs.n, 1);
     });
 
@@ -69,7 +67,7 @@ test("listings", () => {
       loginAs(makeUser("Sella"));
 
       let id = createListing(form({ free: true, price: "" }));
-      equal(sql<{ price: number }>(`select price from listings where id = ${id}`).firstOrThrow().price, 0);
+      equal(db.query<{ price: number }>`select price from listings where id = ${id}`.firstOrThrow().price, 0);
     });
 
     test("rejects a bad form field by field", () => {
@@ -95,7 +93,7 @@ test("listings", () => {
       let view = listings.view({ id: listing.id });
       view.update({ ...listing, status: "pending" });
 
-      equal(sql<{ status: string }>(`select status from listings where id = ${listing.id}`).firstOrThrow().status, "pending");
+      equal(db.query<{ status: string }>`select status from listings where id = ${listing.id}`.firstOrThrow().status, "pending");
     });
 
     test("another neighbor cannot", () => {
@@ -109,7 +107,7 @@ test("listings", () => {
         assert(err instanceof ForbiddenError, `got ${err}`);
       }
 
-      equal(sql<{ status: string }>(`select status from listings where id = ${listing.id}`).firstOrThrow().status, "available");
+      equal(db.query<{ status: string }>`select status from listings where id = ${listing.id}`.firstOrThrow().status, "available");
     });
   });
 });
